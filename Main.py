@@ -18,7 +18,7 @@ with open("data/kjv.json", "r", encoding="utf-8") as file:
 
     print (bible["name"])
 
-#Bible helpers
+# ---------- Bible helpers ----------
 
 def normalise(text: str) -> str:
     return text.lower().replace(" ", "").replace(".", "")
@@ -67,6 +67,19 @@ def verse_embed(interaction: discord.Interaction, book: dict, chapter: dict, ver
 async def send_error(interaction: discord.Interaction, message: str):
     await interaction.response.send_message(message, ephemeral=True)
 
+FAV_FILE = "data/favourites.json"
+
+def load_favourites():
+    # First time ever: no file yet, so start with an empty dict
+    if not os.path.exists(FAV_FILE):
+        return {}
+    with open(FAV_FILE, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def save_favourites(data):
+    with open(FAV_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
 POPULAR_BOOKS = [
     "Genesis", "Exodus", "Deuteronomy", "Joshua", "1 Samuel", "Job", "Psalms",
     "Proverbs", "Ecclesiastes", "Isaiah", "Jeremiah", "Daniel",
@@ -89,8 +102,6 @@ async def book_autocomplete(interaction: discord.Interaction, current: str):
     return [app_commands.Choice(name=name, value=name) for name in names]
 
 bot = commands.Bot(command_prefix="!", intents=intents)
-
-# Commands
 
 @bot.event
 async def on_ready():
@@ -137,12 +148,12 @@ async def help_command(interaction: discord.Interaction):
     )
     embed.add_field(
         name="Utilities:",
-        value="/help - Shows this menu.\n/about - Info about me.\n/ping - Checks whether I'm online.\n/say - Makes me say something.\n/credits - Who made Clover",
+        value="/help - Shows this menu.\n/about - Info about me.\n/ping - Checks whether I'm online.\n/say - Makes me say something.",
         inline=False
     )
     embed.add_field(
         name="Bible:",
-        value="/randomverse - Random verse from the whole Bible.\n/verse - Look up a specific verse.\n/book - Random verse from a specific book.",
+        value="/randverse - Random verse from the whole Bible.\n/verse - Look up a specific verse.\n/book - Random verse from a specific book.\n/favouriteverse set - Save your favourite verse.\n/favouriteverse view - View yours or someone else's.",
         inline=False
     )
     embed.add_field(
@@ -198,31 +209,10 @@ async def about(interaction: discord.Interaction):
 
     await interaction.response.send_message(embed=embed)
 
-@bot.tree.command(name="credits", description="Who made Clover.")
-async def credits(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title="Credits.",
-        colour=discord.Color.green()
-    )
-    embed.add_field(
-        name="Developers:",
-        value="Greenman~Founder and lead developer",
-        inline=False
-    )
-    embed.add_field(
-        name="Bible:",
-        value="Midvash bible data\n Kjv~Public domain",
-        inline=False
-    )
-    embed.add_field(
-        name="Framework:",
-        value="discord.py"
-    )
+# ---------- Bible commands ----------
 
-
-
-@bot.tree.command(name="randomverse", description="Shows a random verse from the whole Bible.")
-async def randomverse(interaction: discord.Interaction):
+@bot.tree.command(name="randverse", description="Shows a random verse from the whole Bible.")
+async def randverse(interaction: discord.Interaction):
     book, chapter, verse = pick_random_verse()
     await interaction.response.send_message(embed=verse_embed(interaction, book, chapter, verse))
 
@@ -278,4 +268,86 @@ async def book_command(interaction: discord.Interaction, book: str):
     chosen_book, chapter, verse = pick_random_verse(chosen_book)
     await interaction.response.send_message(embed=verse_embed(interaction, chosen_book, chapter, verse))
 
+# Favourite verse
+
+fav = app_commands.Group(
+    name="favouriteverse",
+    description="Save and view favourite verses."
+)
+bot.tree.add_command(fav)
+
+@fav.command(name="set", description="Save your favourite verse.")
+@app_commands.describe(
+    book="The book of the Bible (e.g. John)",
+    chapter="The chapter number",
+    verse="The verse number"
+)
+@app_commands.autocomplete(book=book_autocomplete)
+async def fav_set(
+    interaction: discord.Interaction,
+    book: str,
+    chapter: app_commands.Range[int, 1, 150],
+    verse: app_commands.Range[int, 1, 176]
+):
+    chosen_book = find_book(book)
+    if chosen_book is None:
+        await send_error(interaction, f"I couldn't find a book called **{book}**. Try the autocomplete list!")
+        return
+
+    chosen_chapter = find_chapter(chosen_book, chapter)
+    if chosen_chapter is None:
+        total = len(chosen_book["chapters"])
+        await send_error(
+            interaction,
+            f"**{chosen_book['englishName']}** only has {total} chapter{'s' if total != 1 else ''}."
+        )
+        return
+
+    chosen_verse = find_verse(chosen_chapter, verse)
+    if chosen_verse is None:
+        total = len(chosen_chapter["verses"])
+        await send_error(
+            interaction,
+            f"**{chosen_book['englishName']} {chapter}** only has {total} verse{'s' if total != 1 else ''}."
+        )
+        return
+
+    data = load_favourites()
+    data[str(interaction.user.id)] = {
+        "book": chosen_book["englishName"],
+        "chapter": chapter,
+        "verse": verse
+    }
+    save_favourites(data)
+
+    await interaction.response.send_message(
+        content="Saved as your favourite verse! \U0001F49A",
+        embed=verse_embed(interaction, chosen_book, chosen_chapter, chosen_verse)
+    )
+
+@fav.command(name="view", description="View your favourite verse, or someone else's.")
+@app_commands.describe(user="Whose favourite verse to view (leave empty for yours)")
+async def fav_view(interaction: discord.Interaction, user: discord.User | None = None):
+    target = user or interaction.user
+    saved = load_favourites().get(str(target.id))
+
+    if saved is None:
+        if target == interaction.user:
+            msg = "You haven't set a favourite verse yet. Use `/favouriteverse set` to pick one!"
+        else:
+            msg = f"{target.display_name} hasn't set a favourite verse yet."
+        await send_error(interaction, msg)
+        return
+
+    chosen_book = find_book(saved["book"])
+    chosen_chapter = find_chapter(chosen_book, saved["chapter"])
+    chosen_verse = find_verse(chosen_chapter, saved["verse"])
+
+    await interaction.response.send_message(
+        content=f"\U0001F49A **{target.display_name}'s** favourite verse:",
+        embed=verse_embed(interaction, chosen_book, chosen_chapter, chosen_verse),
+        allowed_mentions=discord.AllowedMentions.none()
+    )
+
 bot.run(TOKEN)
+
