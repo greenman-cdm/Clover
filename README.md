@@ -39,34 +39,17 @@ Clover aims to provide useful tools for Christian communities, including Bible s
 
 ---
 
-## 🚀 Installation
+## 🚧 Development Status
 
-Clone the repository:
+Clover is currently in active development.
 
-```bash
-git clone https://github.com/greenman-cdm/Clover.git
-cd Clover
-```
+New features and improvements are being added regularly, and the project is not yet considered feature complete.
 
-Install the required packages:
-
-```bash
-pip install -r requirements.txt
-```
-
-Create a `.env` file in the project folder:
-
-```env
-DISCORD_TOKEN=YOUR_BOT_TOKEN
-```
-
-Run the bot:
-
-```bash
-python Main.py
-```
-
----
+Feel free to:
+- ⭐ Star the repository
+- 🐛 Report bugs
+- 💡 Suggest new features
+- 🤝 Contribute to the project
 
 ## Open Source
 
