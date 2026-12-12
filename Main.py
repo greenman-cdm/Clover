@@ -28,6 +28,8 @@ async def on_ready():
 async def setup_hook():
     await bot.load_extension("cogs.games")
     await bot.load_extension("cogs.utilities")
+    await bot.load_extension("cogs.faith")
+    await bot.load_extension("cogs.bible")
 
     bot.tree.copy_global_to(guild=MY_GUILD)
     await bot.tree.sync(guild=MY_GUILD)
