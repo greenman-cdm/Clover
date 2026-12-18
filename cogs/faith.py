@@ -43,12 +43,25 @@ class faith(commands.Cog):
         async with aiohttp.ClientSession() as session, session.get("https://orthocal.info/api/slavic/gregorian/") as response:
             saint = await response.json()
 
-        saints="\n".join(f"~ {s}" for s in saint["saints"][0:])
-        feasts="\n".join(f"~ {f}" for f in saint["feasts"][0:])
-        fast_level = saint["fast_level_desc"]
-        fast_abs = "\n".join(f"~ {a.title()}" for a in saint["fast_abstentions"])
-        title= "\n".join(saint["titles"])
-        tone= saint["tone"]
+        saints = "\n".join(
+            f"~ {s}" for s in (saint.get("saints") or [])
+        ) or "No saints today."
+
+        feasts = "\n".join(
+            f"~ {f}" for f in (saint.get("feasts") or [])
+        ) or "No feasts today."
+
+        fast_level = saint.get("fast_level_desc") or "No fasting information."
+
+        fast_abs = "\n".join(
+            f"~ {a.title()}" for a in (saint.get("fast_abstentions") or [])
+        ) or "No abstentions."
+
+        titles = saint.get("titles") or []
+        title = "\n".join(titles) if isinstance(titles, list) else str(titles)
+
+        tone = saint.get("tone")
+        tone = str(tone) if tone is not None else "No tone."
 
 
         embed = discord.Embed(
